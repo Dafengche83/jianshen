@@ -303,6 +303,16 @@ var EX = {
 
 };
 
+/* ============ 计时类动作（记秒数，不记重量） ============ */
+var TIMED={plank:{sec:30,step:5}};
+function isTimed(id){ return !!TIMED[id]; }
+function secStep(id){ return (TIMED[id]&&TIMED[id].step)||5; }
+function secStart(id){ return (TIMED[id]&&TIMED[id].sec)||30; }
+function setLine(id,x){
+  if(isTimed(id)) return x.r+' 秒';
+  return x.w>0?(x.w+'×'+x.r):('自重×'+x.r);
+}
+
 /* ============ 器械示意图（新手认器械用） ============ */
 var MACH={
  warm_jump:{n:'徒手 · 空场地',d:'不用器械，找块能跳开的空地就行',i:'body'},
@@ -1397,6 +1407,7 @@ function lastText(exId){
   if(!l||!l.sets.length) return '';
   var parts=[];
   for(var i=0;i<l.sets.length;i++) parts.push(l.sets[i].r);
+  if(isTimed(exId)) return parts.join(' / ')+' 秒';
   return l.sets[0].w+'kg × '+parts.join(' / ');
 }
 function lastWeight(exId){
@@ -1607,7 +1618,7 @@ function sheetHTML(){
     h+='<div class="sheet-sub">改了以后只影响以后按 '+tplFull(S.lastTemplate)+' 开练，已经开始的训练不变。</div>';
     h+='<div class="srow" style="border:none;padding:10px 0;"><span>组数</span><span class="val"><button class="minibtn" data-act="psets-">−</button>'+
        '<span class="num" style="font-size:17px;">'+it2[1]+'</span><button class="minibtn" data-act="psets+">+</button></span></div>';
-    h+='<div class="srow" style="border:none;padding:10px 0;"><span>每组次数</span><span class="val"><button class="minibtn" data-act="preps-">−</button>'+
+    h+='<div class="srow" style="border:none;padding:10px 0;"><span>'+((isTimed(it2[0])?'每组秒数':'每组次数'))+'</span><span class="val"><button class="minibtn" data-act="preps-">−</button>'+
        '<span class="num" style="font-size:17px;">'+it2[2]+'</span><button class="minibtn" data-act="preps+">+</button></span></div>';
     h+='<button class="ghost" data-act="item" style="margin-top:8px;">返回</button>';
   }else if(s.t==='replace'){
@@ -1659,7 +1670,7 @@ function sheetHTML(){
       for(var q2=0;q2<items.length;q2++){
         var it=items[q2], ex=EX[it.id];
         var name=ex?ex.n:it.id;
-        var line=(it.sets||[]).map(function(x){ return x.w>0?(x.w+'×'+x.r):('自重×'+x.r); }).join('  ·  ');
+        var line=(it.sets||[]).map(function(x){ return setLine(it.id,x); }).join('  ·  ');
         h+='<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);">'
           +'<span style="flex:none;width:44px;height:44px;border-radius:4px;overflow:hidden;background:var(--card2);display:flex;align-items:center;justify-content:center;">'
           +(IMG[it.id]?'<img src="'+IMG[it.id]+'" style="width:44px;height:44px;object-fit:cover;display:block;" alt="">':'<span class="libicon">'+machineSVG(it.id)+'</span>')
@@ -1710,6 +1721,8 @@ function applyPick(id){
       var it=S.draft.items[s.ctx.i];
       var reps=it.sets.length?it.sets[0].r:10;
       var w=lastWeight(id)>0?lastWeight(id):(START[id]||0);
+      var tl0=isTimed(id), ltl=lastFor(id);
+      if(tl0){ reps=(ltl&&ltl.sets.length)?ltl.sets[0].r:secStart(id); w=0; }
       var sets=[];
       for(var j=0;j<it.sets.length;j++) sets.push({w:w,r:reps,done:false});
       it.id=id; it.sets=sets;
@@ -1717,13 +1730,15 @@ function applyPick(id){
     }
   }else if(s.t==='add'){
     if(s.ctx.from==='draft'){
-      var w2=lastWeight(id)>0?lastWeight(id):(START[id]||0), ss=[];
-      for(var k2=0;k2<3;k2++) ss.push({w:w2,r:10,done:false});
+      var tl1=isTimed(id), lt1=lastFor(id);
+      var w2=tl1?0:(lastWeight(id)>0?lastWeight(id):(START[id]||0)), ss=[];
+      var r2=tl1?((lt1&&lt1.sets.length)?lt1.sets[0].r:secStart(id)):10;
+      for(var k2=0;k2<3;k2++) ss.push({w:w2,r:r2,done:false});
       S.draft.items.push({id:id,rest:S.settings.rest,sets:ss});
       persist(); toast('已加入本次训练');
     }else{
       var arr2=planOf(S.lastTemplate).slice();
-      arr2.push([id,3,10,S.settings.rest]);
+      arr2.push([id,3,(isTimed(id)?secStart(id):10),S.settings.rest]);
       savePlan(S.lastTemplate, arr2);
       toast('已加入 '+tplFull(S.lastTemplate));
     }
@@ -1750,7 +1765,7 @@ function viewHome(){
        '<span class="exidx">'+pad(i+1)+'</span>'+
        '<span class="libicon">'+machineSVG(it[0])+'</span>'+
        '<span class="exname"><span class="nm">'+ex.n+'<span class="ptag">'+ex.p+'</span></span></span>'+
-       '<span class="exmeta">'+it[1]+' × '+it[2]+'</span>'+
+       '<span class="exmeta">'+it[1]+' × '+it[2]+(isTimed(it[0])?' 秒':'')+'</span>'+
        '<span class="tiny dim" style="flex:none;padding-left:6px;font-size:17px;">⋯</span></div>';
   }
   h+='<button class="optrow" data-act="addAsk" style="border-bottom:none;padding:12px 0;color:#8A5A00;font-size:14px;">＋ 添加动作（加到这套计划）</button>';
@@ -1901,6 +1916,7 @@ function lastSetsText(id){
   var ss=lastSets(id); if(!ss) return '';
   var w=ss[0].w, r0=ss[0].r, same=true;
   for(var k=1;k<ss.length;k++){ if(ss[k].w!==w||ss[k].r!==r0) same=false; }
+  if(isTimed(id)){ if(same) return '上次 '+r0+' 秒 × '+ss.length+' 组'; return '上次 '+ss.map(function(x){ return x.r+' 秒'; }).join(' · '); }
   if(same) return '上次 '+w+'kg × '+r0+' 次 × '+ss.length+' 组';
   return '上次 '+ss.map(function(x){ return x.w+'×'+x.r; }).join(' · ');
 }
@@ -1947,7 +1963,7 @@ function viewTrain(){
     h+='<div class="lastbar"><span class="tiny">上次　<span class="num" style="font-size:15px;">'+lastTxt+'</span></span>'+
        '<button class="tiny amber" data-act="cue" style="background:none;border:none;font-family:inherit;font-size:12px;">看要领</button></div>';
   }else{
-    h+='<div class="lastbar"><span class="tiny dim">第一次做 · 已带出推荐起始 <span class="num" style="font-size:14px;color:var(--chalk);">'+(START[item.id]||0)+'</span> kg，练完自动记住（可随时加减）</span></div>';
+    h+='<div class="lastbar"><span class="tiny dim">'+(isTimed(item.id)?('第一次做 · 默认 '+secStart(item.id)+' 秒，练完自动记住（可随时加减）'):('第一次做 · 已带出推荐起始 <span class="num" style="font-size:14px;color:var(--chalk);">'+(START[item.id]||0)+'</span> kg，练完自动记住（可随时加减）'))+'</span></div>';
   }
 
   /* 本动作间歇可调 */
@@ -1959,17 +1975,26 @@ function viewTrain(){
 
   h+='<div id="stage">';
   var _lt=lastText(item.id), _lfa=lastFor(item.id);
-  h+='<div class="row" style="margin:6px 0 8px;"><span class="kicker" style="flex:1;">重量</span>'+
+  var timed=isTimed(item.id), _cur=item.sets[Math.min(si,item.sets.length-1)];
+  h+='<div class="row" style="margin:6px 0 8px;"><span class="kicker" style="flex:1;">'+(timed?'秒数':'重量')+'</span>'+
      (_lfa?'<button class="tiny" data-act="fillLast" style="border:1px solid #E4C98A;border-radius:3px;background:#FFF7E2;padding:4px 8px;font-family:var(--body);font-size:11.5px;color:#8A5A00;margin-right:6px;">照上次填</button>':'')+
-     '<button class="tiny" data-act="plates" style="border:1px solid var(--line2);border-radius:3px;background:transparent;padding:4px 8px;font-family:var(--body);font-size:11.5px;color:var(--dim);">算配重片 ›</button></div>';
-  h+='<div class="stepper"><button class="stepbtn" data-act="w-">−</button>'+
-     '<div class="readout"><span class="v num">'+item.sets[Math.min(si,item.sets.length-1)].w+'</span><span class="u">KG</span></div>'+
-     '<button class="stepbtn" data-act="w+">+</button></div>';
-  if(_lt) h+='<div class="tiny dim" style="margin-top:7px;">上次 '+_lfa.sets[0].w+'kg · '+_lfa.date.slice(5).replace('-','/')+' 练的</div>';
-  h+='<div class="kicker" style="margin:14px 0 8px;">次数</div>';
-  h+='<div class="stepper"><button class="stepbtn" data-act="r-">−</button>'+
-     '<div class="readout"><span class="v num">'+item.sets[Math.min(si,item.sets.length-1)].r+'</span><span class="u">次</span></div>'+
-     '<button class="stepbtn" data-act="r+">+</button></div>';
+     (timed?'':'<button class="tiny" data-act="plates" style="border:1px solid var(--line2);border-radius:3px;background:transparent;padding:4px 8px;font-family:var(--body);font-size:11.5px;color:var(--dim);">算配重片 ›</button>')+'</div>';
+  if(timed){
+    h+='<div class="stepper"><button class="stepbtn" data-act="w-">−</button>'+
+       '<div class="readout"><span class="v num">'+_cur.r+'</span><span class="u">秒</span></div>'+
+       '<button class="stepbtn" data-act="w+">+</button></div>';
+    h+='<div class="tiny dim" style="margin-top:7px;">撑到这个秒数算一组，每点一下 ±5 秒；姿势变形就停，别硬顶。</div>';
+    if(_lt) h+='<div class="tiny dim" style="margin-top:4px;">上次 '+_lt+' · '+_lfa.date.slice(5).replace('-','/')+' 练的</div>';
+  }else{
+    h+='<div class="stepper"><button class="stepbtn" data-act="w-">−</button>'+
+       '<div class="readout"><span class="v num">'+_cur.w+'</span><span class="u">KG</span></div>'+
+       '<button class="stepbtn" data-act="w+">+</button></div>';
+    if(_lt) h+='<div class="tiny dim" style="margin-top:7px;">上次 '+_lfa.sets[0].w+'kg · '+_lfa.date.slice(5).replace('-','/')+' 练的</div>';
+    h+='<div class="kicker" style="margin:14px 0 8px;">次数</div>';
+    h+='<div class="stepper"><button class="stepbtn" data-act="r-">−</button>'+
+       '<div class="readout"><span class="v num">'+_cur.r+'</span><span class="u">次</span></div>'+
+       '<button class="stepbtn" data-act="r+">+</button></div>';
+  }
 
   h+='<div style="margin-top:16px;">';
   h+='<div class="row" style="margin-bottom:8px;"><span class="kicker">本动作的组</span>'+
@@ -1982,7 +2007,7 @@ function viewTrain(){
   for(var i=0;i<item.sets.length;i++){
     var s=item.sets[i];
     var cls=s.done?'done':(i===si?'now':'empty');
-    var cv=s.done?(s.w+'×'+s.r):(i===si?'待记':'—');
+    var cv=s.done?setLine(item.id,s):(i===si?'待记':'—');
     h+='<div class="cell '+cls+'"><span class="cl">第 '+(i+1)+' 组</span><span class="cv">'+cv+'</span></div>';
   }
   h+='</div></div>';
@@ -2074,7 +2099,7 @@ function viewSummary(){
   h+='<div><div class="row" style="margin-bottom:6px;"><span class="kicker">明细</span><span class="tiny dim">'+t.list.length+' 个动作</span></div>';
   for(var i=0;i<t.list.length;i++){
     var l=t.list[i], parts=[];
-    for(var j=0;j<l.sets.length;j++) parts.push(l.sets[j].w+'×'+l.sets[j].r);
+    for(var j=0;j<l.sets.length;j++) parts.push(setLine(l.id,l.sets[j]));
     h+='<div class="exrow"><span class="exname" style="font-size:14.5px;">'+EX[l.id].n+'</span><span class="exmeta">'+parts.join(' / ')+'</span></div>';
   }
   h+='</div>';
@@ -2515,7 +2540,7 @@ function libList(){
     if(MFILTER!=='全部' && machType(ids[j])!==MFILTER) continue;
     if(Q && ex.n.indexOf(Q)===-1) continue;
     n++;
-    h+='<button class="exrow" data-act="ex" data-id="'+ids[j]+'"><span class="libicon">'+machineSVG(ids[j])+'</span><span class="exname"><span class="nm">'+ex.n+'<span class="ptag">'+ex.p+'</span></span></span><span class="exmeta">'+machType(ids[j])+'</span></button>';
+    h+='<button class="exrow" data-act="ex" data-id="'+ids[j]+'"><span class="libicon">'+machineSVG(ids[j])+'</span><span class="exname"><span class="nm">'+ex.n+'<span class="ptag">'+ex.p+'</span></span></span><span class="exmeta">'+machType(ids[j])+(isTimed(ids[j])?' · 计时':'')+'</span></button>';
   }
   if(!n) h+='<div class="tiny dim" style="padding:18px 0;">这个筛选下还没有动作，换个部位或器械看看</div>';
   h+='</div>';
@@ -2587,7 +2612,7 @@ function viewSet(){
   h+='<div>'+
      '<div class="srow"><span>数据存放</span><span class="val">仅本机</span></div>'+
      '<div class="srow"><span>记录条数</span><span class="val">'+S.workouts.length+' 条</span></div>'+
-     '<div class="srow" style="border-bottom:none;"><span>版本</span><span class="val">v1.26</span></div>'+
+     '<div class="srow" style="border-bottom:none;"><span>版本</span><span class="val">v1.27</span></div>'+
      '</div>';
   h+='<div class="spacer"></div>';
   h+='<div class="tiny dim" style="line-height:1.8;">换手机、清缓存都会让本机数据消失。建议每周导出一次，备份文件放进坚果云。</div>';
@@ -2723,14 +2748,14 @@ function startWorkout(){
   for(var i=0;i<plan.length;i++){
     var it=plan[i];
     var sets=[];
-    var lf=lastFor(it[0]);
-    for(var j=0;j<it[1];j++) sets.push({w:0,r:it[2],done:false});
+    var lf=lastFor(it[0]), timed=isTimed(it[0]);
+    for(var j=0;j<it[1];j++) sets.push({w:0,r:(timed?secStart(it[0]):it[2]),done:false});
     if(lf && lf.sets && lf.sets.length){
       for(var jl=0;jl<sets.length;jl++){
         var src=lf.sets[Math.min(jl,lf.sets.length-1)];
-        sets[jl].w=src.w; sets[jl].r=src.r;
+        sets[jl].w=timed?0:src.w; sets[jl].r=src.r;
       }
-    }else{
+    }else if(!timed){
       var w0=START[it[0]]||0;
       for(var j0=0;j0<sets.length;j0++) sets[j0].w=w0;
     }
@@ -2745,6 +2770,15 @@ function stepW(d){
   var it=curItem(); if(!it) return;
   var ci=curSetIdx(it); if(ci>=it.sets.length) ci=it.sets.length-1;
   if(ci<0) return;
+  if(isTimed(it.id)){
+    var nr=Math.max(5,Math.round((it.sets[ci].r||0)+d));
+    it.sets[ci].r=nr;
+    var nn=0;
+    for(var kk=ci+1;kk<it.sets.length;kk++){ if(!it.sets[kk].done){ it.sets[kk].r=nr; nn++; } }
+    persist(); render();
+    if(nn>0) toast('后面 '+nn+' 组也改成 '+nr+' 秒');
+    return;
+  }
   var nw=Math.round(Math.max(0,it.sets[ci].w+d)*10)/10;
   it.sets[ci].w=nw;
   var n=0;
@@ -2761,7 +2795,7 @@ function fillLast(){
     it.sets[k].w=src.w; it.sets[k].r=src.r;
   }
   persist(); render();
-  toast('已按上次的重量和次数填好');
+  toast(isTimed(it.id)?'已按上次的秒数填好':'已按上次的重量和次数填好');
 }
 function curItem(){ return S.draft.items[S.draft.idx]; }
 function curIdx(){ return Math.min(curSetIdx(curItem()),curItem().sets.length-1); }
@@ -2785,16 +2819,30 @@ function bestOf(exId){
   }
   return b;
 }
+function bestSec(exId){
+  var b=0;
+  for(var i=0;i<S.workouts.length;i++){
+    var items=S.workouts[i].items||[];
+    for(var j=0;j<items.length;j++){
+      if(items[j].id!==exId) continue;
+      var ss=items[j].sets||[];
+      for(var k=0;k<ss.length;k++){ if(ss[k].r>b) b=ss[k].r; }
+    }
+  }
+  return b;
+}
 function completeSet(){
   var it=curItem(), si=curSetIdx(it);
   if(si>=it.sets.length) return;
   if(soundOn()){ warmAudio(); beep(920,0.12,0.40); }
-  var _best=bestOf(it.id), _w=it.sets[si].w||0;
+  var timed=isTimed(it.id);
+  var _best=timed?bestSec(it.id):bestOf(it.id);
+  var _w=timed?(it.sets[si].r||0):(it.sets[si].w||0);
   var _pr=(_w>0 && _w>_best && hasHist(it.id));
   it.sets[si].done=true;
   persist();
   if(_pr){
-    toast('新纪录 · '+_w+' kg');
+    toast('新纪录 · '+_w+(timed?' 秒':' kg'));
     if(soundOn()){ setTimeout(function(){ beep(1100,0.14,0.35); },180); setTimeout(function(){ beep(1320,0.16,0.35); },380); }
     if(S.settings.vibrate && navigator.vibrate){ try{ navigator.vibrate([80,60,80]); }catch(e){} }
   }
@@ -2854,11 +2902,10 @@ document.addEventListener('click',function(e){
   if(act==='start'){ startWorkout(); return; }
   if(act==='resume'){ VIEW='train'; render(); return; }
 
-  if(act==='w+'){ stepW(2.5); return; }
-  if(act==='w-'){ stepW(-2.5); return; }
+  if(act==='w+'||act==='w-'){ var _ci0=curItem(), _tid=_ci0?_ci0.id:''; var _stp=isTimed(_tid)?secStep(_tid):2.5; stepW(act==='w+'?_stp:-_stp); return; }
   if(act==='fillLast'){ fillLast(); return; }
-  if(act==='r+'){ var ci3=curIdx(); curItem().sets[ci3>=0?ci3:0].r+=1; persist(); render(); return; }
-  if(act==='r-'){ var ci4=curIdx(); var s4=curItem().sets[ci4>=0?ci4:0]; s4.r=Math.max(1,s4.r-1); persist(); render(); return; }
+  if(act==='r+'){ var ci3=curIdx(); var s3=curItem().sets[ci3>=0?ci3:0]; s3.r+=1; persist(); render(); return; }
+  if(act==='r-'){ var ci4=curIdx(); var s4=curItem().sets[ci4>=0?ci4:0]; s4.r=Math.max(isTimed(curItem().id)?5:1,s4.r-1); persist(); render(); return; }
 
   if(act==='done'){ completeSet(); return; }
   if(act==='next'){ if(S.draft.idx<S.draft.items.length-1){ S.draft.idx++; persist(); render(); } return; }
@@ -2916,8 +2963,8 @@ document.addEventListener('click',function(e){
     var pitem=planOf(S.lastTemplate).slice(), pi=SHEET.i, cur=pitem[pi];
     if(act==='psets+') cur[1]=Math.min(10,cur[1]+1);
     if(act==='psets-') cur[1]=Math.max(1,cur[1]-1);
-    if(act==='preps+') cur[2]=Math.min(50,cur[2]+1);
-    if(act==='preps-') cur[2]=Math.max(1,cur[2]-1);
+    if(act==='preps+') cur[2]=Math.min(isTimed(cur[0])?180:50,cur[2]+(isTimed(cur[0])?5:1));
+    if(act==='preps-') cur[2]=Math.max(isTimed(cur[0])?5:1,cur[2]-(isTimed(cur[0])?5:1));
     pitem[pi]=cur; savePlan(S.lastTemplate,pitem); render(); return;
   }
   if(act==='addAsk'){ openSheet({t:'add', ctx:{from:'plan'}, part:'全部'}); return; }
